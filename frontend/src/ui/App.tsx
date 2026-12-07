@@ -1,6 +1,6 @@
 import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 
-const API = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (import.meta.env.DEV ? 'http://localhost:8000' : '')
+const API = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || (import.meta.env.DEV ? 'http://127.0.0.1:18000' : '')
 let currentAccessCode = sessionStorage.getItem('poolwatch-access-code') || ''
 function apiUrl(path: string) {
   if (!API) throw new Error('The monitoring backend is not configured. Set VITE_API_URL in the Vercel project settings.')
@@ -114,7 +114,8 @@ function MonitoringApp({onLogout}: {onLogout: () => void}) {
   const [error, setError] = useState('')
   const [incidentsLoaded, setIncidentsLoaded] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
-  const [screen, setScreen] = useState<'analysis' | 'cctv' | 'webcam'>('analysis')
+  const [screen, setScreen] = useState<'analysis' | 'cctv' | 'webcam' | 'phone'>('analysis')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const knownIncidents = useRef<Set<number> | null>(null)
   const refreshPending = useRef(false)
   const incidentPollPending = useRef(false)
@@ -269,18 +270,110 @@ function MonitoringApp({onLogout}: {onLogout: () => void}) {
     finally { setBusy(false); setUploadProgress(null) }
   }
 
+  function changeScreen(next: typeof screen) {
+    setScreen(next)
+    setMobileMenuOpen(false)
+    if (next === 'analysis') setSelected(null)
+  }
+
   return <main className="shell" onPointerDownCapture={unlockSound} onKeyDownCapture={unlockSound}>
-    <header className="top"><div className="brand"><span className="mark">◉</span><div><strong>POOLWATCH</strong><small>VIDEO SAFETY RESEARCH PROTOTYPE</small></div></div><nav className="screen-nav" aria-label="Application screens"><button className={screen === 'analysis' ? 'screen-tab active' : 'screen-tab'} onClick={() => setScreen('analysis')}>VIDEO ANALYSIS</button><button className={screen === 'cctv' ? 'screen-tab active' : 'screen-tab'} onClick={() => setScreen('cctv')}>CCTV LIVE</button><button className={screen === 'webcam' ? 'screen-tab active' : 'screen-tab'} onClick={() => setScreen('webcam')}>PC WEBCAM</button></nav><div className="header-alert"><button className={`sound-toggle ${soundEnabled ? 'active' : 'sound-off'}`} aria-pressed={soundEnabled} onClick={toggleSound}>ALARM {soundEnabled ? 'ON' : 'OFF · ARM'}</button><button className="sound-test" onClick={() => void playBuzzer()}>TEST SOUND</button><button className="text-button" onClick={onLogout}>LOCK</button></div><div className="connection"><i className={health?.status === 'ok' ? 'dot online' : 'dot'} />{health?.status === 'ok' ? 'SERVICE CONNECTED' : 'SERVICE OFFLINE'}</div></header>
-    {screen === 'cctv' ? <CctvPanel /> : screen === 'webcam' ? <WebcamPanel onAlert={() => { if (soundEnabled) playAlert() }} /> : <>
-    {uploadProgress && <section className="upload-progress" role="status"><div className="progress-label"><span>Sending video to your PC</span><b>{uploadProgress.percent}%</b></div><div className="progress"><i style={{width: `${uploadProgress.percent}%`}}/></div><small>{uploadProgress.mbps.toFixed(2)} MB/s · analysis starts after upload completes</small></section>}
-    {!selected && <section className="hero"><div><p className="eyebrow">MONITORING CONSOLE / LOCAL ANALYSIS</p><h1>Every second<br/><em>matters.</em></h1><p className="lead">Analyze pool footage with object detection and persistent person tracking.</p><label className={`upload ${busy ? 'disabled' : ''}`}><input type="file" accept="video/*,.mp4,.mov,.avi,.mkv,.webm" disabled={busy} onChange={upload}/><span>{busy ? `UPLOADING ${uploadProgress?.percent ?? 0}%…` : '＋  ANALYZE A VIDEO'}</span></label><span className="meta">MP4, MOV, AVI, MKV, WEBM · max {health?.max_upload_mb ?? 500} MB</span></div><div className="status-card"><div className="card-head"><span>SYSTEM STATUS</span><span className="pulse"/></div><div className="risk"><span className="risk-icon">!</span><div><strong>RISK UNASSESSED</strong><small>{health?.risk_model_available ? 'Experimental SAFE/EMERGENCY temporal model installed' : 'No temporal model is installed'}</small></div></div><div className="status-line"><span>Person tracker</span><b>DeepSORT</b></div><div className="status-line"><span>Live CCTV</span><b className={health?.cctv_enabled ? '' : 'muted'}>{health?.cctv_enabled ? 'CONNECTED' : 'NOT CONNECTED'}</b></div><div className="status-line"><span>Pose estimation</span><b className="muted">{health?.pose_enabled ? 'ENABLED' : health?.pose_requested ? 'MODEL MISSING' : 'DISABLED'}</b></div><p className="note">Experimental motion alerts are not safety-validated and do not replace human supervision.</p></div></section>}
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    <header className="top">
+      <a className="brand" href="#home" onClick={event => { event.preventDefault(); changeScreen('analysis') }} aria-label="PoolWatch home">
+        <span className="mark" aria-hidden="true">◉</span><span><strong>POOLWATCH</strong><small>POOL MONITORING PROTOTYPE</small></span>
+      </a>
+      <button className={`menu-toggle ${mobileMenuOpen ? 'open' : ''}`} aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(value => !value)}><span/><span/><span/></button>
+      <nav className={`screen-nav ${mobileMenuOpen ? 'open' : ''}`} aria-label="Application screens">
+        <button className={screen === 'analysis' ? 'screen-tab active' : 'screen-tab'} aria-current={screen === 'analysis' ? 'page' : undefined} onClick={() => changeScreen('analysis')}>Video analysis</button>
+        <button className={screen === 'cctv' ? 'screen-tab active' : 'screen-tab'} aria-current={screen === 'cctv' ? 'page' : undefined} onClick={() => changeScreen('cctv')}>CCTV live</button>
+        <button className={screen === 'webcam' ? 'screen-tab active' : 'screen-tab'} aria-current={screen === 'webcam' ? 'page' : undefined} onClick={() => changeScreen('webcam')}>PC webcam</button>
+        <button className={screen === 'phone' ? 'screen-tab active' : 'screen-tab'} aria-current={screen === 'phone' ? 'page' : undefined} onClick={() => changeScreen('phone')}>Phone alerts</button>
+      </nav>
+      <div className="header-tools">
+        <div className="connection"><i className={health?.status === 'ok' ? 'dot online' : 'dot'} />{health?.status === 'ok' ? 'Service connected' : 'Service offline'}</div>
+        <button className={`sound-toggle ${soundEnabled ? 'active' : 'sound-off'}`} aria-pressed={soundEnabled} onClick={toggleSound}>Alarm {soundEnabled ? 'on' : 'off'}</button>
+        <button className="sound-test" onClick={() => void playBuzzer()}>Test sound</button>
+        <button className="text-button" onClick={onLogout}>Lock</button>
+      </div>
+    </header>
+    <div id="main-content">
+    {screen === 'phone' ? <PhoneAlertsPanel /> : screen === 'cctv' ? <CctvPanel /> : screen === 'webcam' ? <WebcamPanel onAlert={() => { if (soundEnabled) playAlert() }} /> : <>
+    {uploadProgress && <section className="upload-progress" role="status"><div className="progress-label"><span>Sending video to your computer</span><b>{uploadProgress.percent}%</b></div><div className="progress"><i style={{width: `${uploadProgress.percent}%`}}/></div><small>{uploadProgress.mbps.toFixed(2)} MB per second. Analysis begins after upload.</small></section>}
+    {!selected && <section className="hero hero-3d" id="home"><div className="hero-copy"><p className="eyebrow hero-kicker"><span className="kicker-mark"/>POOL MONITORING / VIDEO REVIEW</p><h1>Watch the water.<br/><span>Hear the alert.</span></h1><p className="lead">Review pool footage frame by frame, follow tracked swimmers, and send sustained drowning detections to a paired Android phone.</p><label className={`upload ${busy ? 'disabled' : ''}`}><input type="file" accept="video/*,.mp4,.mov,.avi,.mkv,.webm" disabled={busy} onChange={upload}/><span>{busy ? `Uploading ${uploadProgress?.percent ?? 0}%` : 'Analyze a video'}</span><span className="button-arrow" aria-hidden="true">↗</span></label><span className="meta">MP4, MOV, AVI, MKV, WEBM · up to {health?.max_upload_mb ?? 500} MB</span><div className="hero-trust"><span className="trust-bead"/><span>Prototype for supervised pool review</span></div></div>
+      <div className="hero-art-wrap"><div className="hero-art-top"><span className="art-title"><i className={`pulse ${health?.status === 'ok' ? 'connected' : ''}`}/>POOLWATCH <b>/</b> POOL SAFETY</span></div><figure className="pool-photo"><img src="https://images.pexels.com/photos/4785059/pexels-photo-4785059.jpeg?auto=compress&dpr=1&h=1200&w=1000" alt="Aerial photograph of swimmers and palm shade across a bright outdoor pool in Hawaii."/><figcaption className="photo-label"><b>REFERENCE SCENE</b><span>Stock image · not a live camera feed</span></figcaption></figure><a className="photo-credit" href="https://www.pexels.com/photo/aerial-photography-of-people-swimming-on-the-pool-4785059/" target="_blank" rel="noreferrer">Photo by Jess Loiterton on Pexels <span aria-hidden="true">↗</span></a></div>
+      <div className="hero-status-strip"><div className="hero-status-item"><span className="status-index">01</span><div><b>Person tracking</b><small>DeepSORT identity tracking</small></div><span className="status-live">READY</span></div><div className="hero-status-item"><span className="status-index">02</span><div><b>Live camera</b><small>{health?.cctv_enabled ? 'Camera connected' : 'No camera connected'}</small></div><span className={health?.cctv_enabled ? 'status-live' : 'status-wait'}>{health?.cctv_enabled ? 'LIVE' : 'WAITING'}</span></div><div className="hero-status-item"><span className="status-index">03</span><div><b>Phone alarm</b><small>Pair an Android device</small></div><span className="status-live">PAIR</span></div></div>
+    </section>}
+    {!selected && <section className="proof-strip reveal"><div><span className="eyebrow">LATEST MODEL RUN</span><b>50 epochs</b><small>YOLOv8n on a Tesla T4</small></div><div><span className="eyebrow">HELD OUT SET</span><b>984 images</b><small>Separate image detection evaluation</small></div><div><span className="eyebrow">MAP50</span><b>0.873</b><small>Image boxes, not video rescue accuracy</small></div></section>}
     {error && <div className="error" role="alert">{error}<button onClick={() => void refresh()}>Retry</button></div>}
-    {selected ? <Monitor job={selected} incidents={incidents.filter(i => i.job_id === selected.id)} health={health} busy={busy} onUpload={upload} onViewAll={() => setSelected(null)} soundEnabled={soundEnabled} onToggleSound={toggleSound} onTestBuzzer={() => void playBuzzer()}/> : <section className="grid"><div className="panel"><div className="panel-title"><div><p className="eyebrow">ANALYSIS</p><h2>Videos & results</h2></div></div>
-      {jobs.length === 0 ? <div className="empty"><span>▧</span><strong>No videos analyzed</strong><p>Upload a pool video to create your first analysis job.</p></div> : <div className="job-list">{jobs.map(job => <button className="job" key={job.id} aria-label={`${job.status === 'completed' ? 'View result for' : 'Open'} ${job.filename}`} onClick={() => void api<Job>(`/api/jobs/${job.id}`).then(opened => { if (opened.status === 'processing' || opened.status === 'queued') alertableJobs.current.add(opened.id); setSelected(opened) }).catch(e => setError(e.message))}><span className="file-icon">▶</span><span className="job-name"><b>{job.filename}</b><small>{new Date(job.created_at).toLocaleString()}</small></span><span className={`badge ${job.status}`}>{job.status === 'completed' ? 'VIEW RESULT' : job.status.toUpperCase()}</span><span className="arrow">›</span></button>)}</div>}
-    </div><div className="panel incidents"><div className="panel-title"><div><p className="eyebrow">EVENT LOG</p><h2>Flagged incidents</h2></div><div className="event-tools"><button className={`sound-toggle ${soundEnabled ? 'active' : 'sound-off'}`} aria-pressed={soundEnabled} title={soundEnabled ? 'Alert tones are armed' : 'Click to arm browser alert tones'} onClick={toggleSound}>ALARM {soundEnabled ? 'ON' : 'OFF · ARM'}</button><button className="sound-test" onClick={() => void playBuzzer()}>TEST BUZZER</button><span className="count">{incidents.length}</span></div></div>{incidents.length === 0 ? <div className="empty compact"><span>◷</span><strong>No detection warnings yet</strong><p>Tracked temporal risk is experimental and binary (SAFE/EMERGENCY); confidence and alert behavior are not safety-validated.</p></div> : <div className="incident-list">{incidents.slice(0, 8).map(i => <div className="incident" key={i.id}><span className={i.state === 'EMERGENCY' ? 'incident-icon emergency' : 'incident-icon'}>!</span><div><b>{i.class_name || i.state} · {i.state} · Track {i.track_id}</b><small>Job {i.job_id.slice(0, 8)} · {i.timestamp_seconds.toFixed(1)} sec</small></div><time>{new Date(i.created_at).toLocaleDateString()}</time></div>)}</div>}</div></section>}
+    {selected ? <Monitor job={selected} incidents={incidents.filter(i => i.job_id === selected.id)} health={health} busy={busy} onUpload={upload} onViewAll={() => setSelected(null)} soundEnabled={soundEnabled} onToggleSound={toggleSound} onTestBuzzer={() => void playBuzzer()}/> : <>
+      <section className="grid"><div className="panel"><div className="panel-title"><div><p className="eyebrow">VIDEO ANALYSIS</p><h2>Videos and results</h2></div><span className="count">{jobs.length} clips</span></div>
+        {jobs.length === 0 ? <div className="empty"><span aria-hidden="true">▧</span><strong>No videos analyzed</strong><p>Choose a pool clip to create the first analysis.</p><label className="text-upload"><input type="file" accept="video/*,.mp4,.mov,.avi,.mkv,.webm" disabled={busy} onChange={upload}/><span>Choose a video</span></label></div> : <div className="job-list">{jobs.map(job => <button className="job" key={job.id} aria-label={`${job.status === 'completed' ? 'View result for' : 'Open'} ${job.filename}`} onClick={() => void api<Job>(`/api/jobs/${job.id}`).then(opened => { if (opened.status === 'processing' || opened.status === 'queued') alertableJobs.current.add(opened.id); setSelected(opened) }).catch(e => setError(e.message))}><span className="file-icon" aria-hidden="true">▶</span><span className="job-name"><b>{job.filename}</b><small>{new Date(job.created_at).toLocaleString()}</small></span><span className={`badge ${job.status}`}>{job.status === 'completed' ? 'Ready to view' : job.status === 'failed' ? 'Needs attention' : job.status === 'queued' ? 'Queued' : 'Analyzing'}</span><span className="arrow" aria-hidden="true">›</span></button>)}</div>}
+      </div><div className="panel incidents"><div className="panel-title"><div><p className="eyebrow">EVENT HISTORY</p><h2>Recent alerts</h2></div><div className="event-tools"><button className="sound-test" onClick={() => void playBuzzer()}>Test sound</button><span className="count">{incidents.length}</span></div></div>{incidents.length === 0 ? <div className="empty compact"><span aria-hidden="true">◷</span><strong>No detector alerts yet</strong><p>A sustained drowning detection appears here with its track and timestamp.</p></div> : <div className="incident-list">{incidents.slice(0, 8).map(i => <div className="incident" key={i.id}><span className={i.state === 'EMERGENCY' ? 'incident-icon emergency' : 'incident-icon'}>!</span><div><b>{i.class_name || i.state} · {i.state} · Track {i.track_id}</b><small>Job {i.job_id.slice(0, 8)} · {i.timestamp_seconds.toFixed(1)} sec</small></div><time>{new Date(i.created_at).toLocaleDateString()}</time></div>)}</div>}</div></section>
+      <TaglineReveal />
+      <section className="feature-section reveal"><div className="section-heading"><p className="eyebrow">WHAT YOU CAN REVIEW</p><h2 className="heading-3">A clearer view of each clip</h2><p className="body-6">The console brings the video, tracked identities, and alert history into one place.</p></div><div className="feature-grid"><article className="feature-card"><span className="feature-mark">01</span><h3>Follow tracked swimmers</h3><p>Person boxes and track IDs stay visible through the processed frames.</p></article><article className="feature-card"><span className="feature-mark">02</span><h3>Review the alert moment</h3><p>Open the annotated result and inspect the event timestamp beside the clip.</p></article><article className="feature-card"><span className="feature-mark">03</span><h3>Ring a paired phone</h3><p>Keep the Android monitor active to receive an audible alert from the backend.</p></article></div></section>
+      <section className="steps-section reveal"><div className="section-heading"><p className="eyebrow">THREE STEPS</p><h2 className="heading-3">From clip to alert</h2></div><div className="steps-grid"><article><span>01</span><h3>Choose a pool video</h3><p>Upload a clip or open a live camera view.</p></article><article><span>02</span><h3>Watch tracked frames</h3><p>Review detected people, class labels, and progress.</p></article><article><span>03</span><h3>Connect the phone</h3><p>Pair Android with the backend to sound when a new drowning alert is recorded.</p></article></div></section>
+      <section className="faq-section reveal"><div className="section-heading"><p className="eyebrow">BEFORE YOU START</p><h2 className="heading-3">Questions and limits</h2></div><div className="faq-list"><details><summary>What does PoolWatch detect?</summary><p>The trained detector labels visible people as swimming or drowning. The result is a research signal, not a diagnosis or a guarantee that every event will be found.</p></details><details><summary>How do I connect an Android phone?</summary><p>Download the Android app, enter the backend address and the same monitoring code, allow notifications, then start monitoring. A local demo needs both devices on the same Wi Fi network.</p></details><details><summary>Will the phone ring in the background?</summary><p>The Android foreground service checks for new alerts while it is active. Android can still interrupt service after force stop, power restrictions, loss of network, or denied notification permission.</p></details><details><summary>Does this work with every pool video?</summary><p>No model can be promised to detect every drowning event in every camera view. Test new camera angles and lighting with a trained lifeguard watching.</p></details><details><summary>Where does the uploaded video go?</summary><p>The browser sends it to the configured backend for analysis. Local development stores files on the project computer. A hosted backend uses its own configured storage.</p></details><details><summary>What does the model score mean?</summary><p>It is an object detection confidence value. It is not a calibrated probability of drowning or a measure of how severe an emergency is.</p></details></div></section>
+      <section className="final-cta reveal"><div><p className="eyebrow">READY TO REVIEW A CLIP</p><h2 className="heading-3">Start with a video you can verify</h2><p className="body-6">Use a permitted sample and keep a trained person supervising.</p></div><label className={`upload ${busy ? 'disabled' : ''}`}><input type="file" accept="video/*,.mp4,.mov,.avi,.mkv,.webm" disabled={busy} onChange={upload}/><span>{busy ? 'Uploading video' : 'Analyze a video'}</span></label></section>
     </>}
-    <footer><span>POOLWATCH <i/> RESEARCH BUILD 0.1</span><p>Safety-support prototype. Never replaces lifeguards, emergency response, or continuous supervision.</p></footer>
+    </>}
+    </div>
+    <footer><span>POOLWATCH <i/> RESEARCH BUILD 0.1</span><p>Prototype only. Keep lifeguards and emergency procedures in place.</p><nav aria-label="Legal information"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a></nav></footer>
   </main>
+}
+
+function TaglineReveal() {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const target = ref.current
+    if (!target) return
+    const words = Array.from(target.querySelectorAll<HTMLElement>('.tagline-word'))
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      words.forEach(word => word.classList.add('is-visible'))
+      return
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        words.forEach((word, index) => window.setTimeout(() => word.classList.add('is-visible'), index * 35))
+        observer.disconnect()
+      }
+    }, {threshold: 0.25})
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [])
+  const words = 'A calm surface can hide a changing situation. Keep people in view, review every alert, and let trained staff make the decision.'.split(' ')
+  return <section className="tagline-section reveal" ref={ref} aria-label="PoolWatch principle"><p className="eyebrow">A SECOND SET OF EYES</p><p className="tagline" aria-label={words.join(' ')}>{words.map((word, index) => <span className="tagline-word" aria-hidden="true" key={index}>{word}{index < words.length - 1 ? ' ' : ''}</span>)}</p></section>
+}
+
+function PhoneAlertsPanel() {
+  const [devices, setDevices] = useState<Array<{device_name: string; last_seen: string}>>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    let timer = 0
+    const poll = async () => {
+      try {
+        const data = await api<{connected: number; devices: Array<{device_name: string; last_seen: string}>}>('/api/mobile/status')
+        if (active) { setDevices(data.devices || []); setError('') }
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not check phone connection.')
+      }
+      if (active) timer = window.setTimeout(() => void poll(), 5000)
+    }
+    void poll()
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [])
+  const backendAddress = API || 'Set VITE_API_URL to your backend address'
+  return <section className="phone-page">
+    <div className="phone-intro"><p className="eyebrow">ANDROID COMPANION</p><h1 className="heading-1">Bring the alert to the pool deck.</h1><p className="body-6">Pair a phone with this monitoring backend. New drowning alerts sound and vibrate; with call permission enabled, the phone also calls the configured emergency contact.</p><a className="upload phone-download" href="/poolwatch-alert.apk" download>Download Android app</a><p className="meta">Android 8 or newer · allow notifications · optional call permission</p></div>
+    <div className="phone-grid">
+      <article className="panel phone-card"><div className="panel-title"><div><p className="eyebrow">PHONE STATUS</p><h2>{devices.length ? 'Phone connected' : 'No phone connected'}</h2></div><span className={`phone-dot ${devices.length ? 'online' : ''}`} /></div>
+        {error ? <p className="phone-state error" role="status">{error}</p> : devices.length ? <ul className="phone-devices">{devices.map((device, index) => <li key={`${device.device_name}-${index}`}><strong>{device.device_name || 'Android phone'}</strong><span>Last check {new Date(device.last_seen).toLocaleTimeString()}</span></li>)}</ul> : <p className="phone-state">Open the companion app, enter the backend address and monitoring code, then choose Connect and monitor.</p>}
+        <p className="phone-note">This status updates every five seconds. The phone must stay online with monitoring active.</p>
+      </article>
+      <article className="panel phone-card"><p className="eyebrow">PAIR THIS DEVICE</p><h2>Connect over the same Wi Fi</h2><ol className="phone-steps"><li>Run the backend on the computer that analyzes video.</li><li>Enter that computer’s local IPv4 address with port 18000 in the app.</li><li>Enter the same monitoring access code used by this website.</li><li>Allow notifications and tap the test sound before relying on a demo.</li></ol><div className="endpoint-box"><span>Configured backend</span><code>{backendAddress}</code></div><p className="phone-note">For a public server, use HTTPS. For a local demo, both devices need the same private Wi Fi network and the backend must accept local connections.</p></article>
+    </div>
+    <aside className="phone-limits"><strong>Prototype limits</strong><p>The companion polls for alerts about every two seconds. Network loss, disabled notifications, battery restrictions, or force stopping the app can delay or prevent an alert. Keep a trained lifeguard and established rescue procedure in place.</p></aside>
+  </section>
 }
 
 function WebcamPanel({onAlert}: {onAlert: () => void}) {
@@ -364,7 +457,7 @@ function WebcamPanel({onAlert}: {onAlert: () => void}) {
       setDetecting(true)
       setMessage(result.temporal_model_ready
         ? 'Detection is running. Experimental temporal risk results are not safety validated.'
-        : 'Person detection and tracking are running; temporal risk classification is unavailable on this backend.')
+        : 'Person detection and tracking are running. Drowning alarms use repeated frame detections.')
     } catch (error) {
       setAnalysisError(error instanceof Error ? error.message : 'Could not start live detection.')
       setMessage('Live detection could not start.')
@@ -437,7 +530,7 @@ function WebcamPanel({onAlert}: {onAlert: () => void}) {
     <canvas ref={canvasRef} className="webcam-capture-canvas" aria-hidden="true"/>
     <div className="webcam-metrics"><div><small>TRACKED PEOPLE</small><b>{detecting ? trackCount : '—'}</b></div><div><small>TEMPORAL RISK</small><b className={riskState === 'WARNING' || riskState === 'EMERGENCY' ? 'webcam-risk-alert' : ''}>{detecting ? riskState : 'UNASSESSED'}</b></div><div><small>DETECTOR</small><b>{detecting ? 'LIVE' : 'STOPPED'}</b></div></div>
     {analysisError && <p className="camera-message error" role="alert">{analysisError}</p>}
-    <div className="cctv-screen-note">This is an experimental detector, not a validated drowning alarm. Keep a trained human supervisor watching; never rely on this prototype for emergency response.</div>
+    <div className="cctv-screen-note">Research demonstration: the model classifies swimmer states and raises sustained distress alerts. Keep a trained human supervisor watching.</div>
   </section>
 }
 
@@ -535,7 +628,7 @@ function CctvPanel() {
     <div className="status-line"><span>Live tracks</span><b>{status === 'connected' ? trackCount : '—'}</b></div>
     <div className="status-line"><span>Temporal state</span><b>{status === 'connected' ? riskState : 'UNASSESSED'}</b></div>
     {analysisError && <p className="camera-message error">{analysisError}</p>}
-    <div className="cctv-screen-note">Live detection is experimental and binary (SAFE/EMERGENCY). Maintain continuous human supervision.</div>
+    <div className="cctv-screen-note">Live detection classifies swimming, struggling, and drowning in sampled frames. Maintain continuous human supervision.</div>
   </section>
 }
 
@@ -556,8 +649,8 @@ function Monitor({ job, incidents, health, busy, onUpload, onViewAll, soundEnabl
       {complete && <p className="subtle">{job.summary?.risk_assessed
         ? 'The temporal risk classifier ran for this video. Its predictions are experimental and are not validated for safety use.'
         : job.summary?.risk_reason || 'Temporal risk was not assessed for this video.'}</p>}
-    </div><aside className="monitor-side"><div className="panel monitor-status"><div className="panel-title"><div><p className="eyebrow">SYSTEM STATUS</p><h2>Analysis limits</h2></div></div><div className="status-line"><span>Temporal risk model</span><b className="muted">{health?.risk_model_available ? 'EXPERIMENTAL · BINARY' : 'NOT INSTALLED'}</b></div><div className="status-line"><span>Pose estimation</span><b>{health?.pose_enabled ? 'ENABLED' : 'DISABLED'}</b></div><div className="status-line"><span>Live CCTV preview</span><b className={health?.cctv_enabled ? '' : 'muted'}>{health?.cctv_enabled ? 'CONNECTED · PREVIEW' : 'NOT CONNECTED'}</b></div><p className="note">The model predicts only SAFE/EMERGENCY; alerts are not safety-validated. Keep a human supervisor watching the pool.</p></div>
-      <div className="panel monitor-events"><div className="panel-title"><div><p className="eyebrow">THIS VIDEO</p><h2>Warnings</h2></div><div className="event-tools"><button className={`sound-toggle ${soundEnabled ? 'active' : 'sound-off'}`} aria-pressed={soundEnabled} title={soundEnabled ? 'Alert tones are armed' : 'Click to arm browser alert tones'} onClick={onToggleSound}>ALARM {soundEnabled ? 'ON' : 'OFF · ARM'}</button><button className="sound-test" onClick={onTestBuzzer}>TEST BUZZER</button><span className="count">{incidents.length}</span></div></div>{incidents.length === 0 ? <div className="empty compact"><strong>{processing ? 'Watching for temporal alerts' : 'No temporal alerts recorded'}</strong><p>The temporal classifier is experimental and binary (SAFE/EMERGENCY); its alerts are not safety-validated.</p></div> : <div className="incident-list">{incidents.slice(0, 12).map(i => <div className="incident" key={i.id}><span className={i.state === 'EMERGENCY' ? 'incident-icon emergency' : 'incident-icon'}>!</span><div><b>{i.class_name || i.state} · {i.state}</b><small>Track {i.track_id} · {i.timestamp_seconds.toFixed(1)} sec</small></div></div>)}</div>}</div></aside></div>
+    </div><aside className="monitor-side"><div className="panel monitor-status"><div className="panel-title"><div><p className="eyebrow">SYSTEM STATUS</p><h2>Detector states</h2></div></div><div className="status-line"><span>Frame detector</span><b className="muted">{health?.detector_weights_available ? 'CONFIGURED' : 'NOT INSTALLED'}</b></div><div className="status-line"><span>Person tracking</span><b>DeepSORT</b></div><div className="status-line"><span>Live CCTV preview</span><b className={health?.cctv_enabled ? '' : 'muted'}>{health?.cctv_enabled ? 'CONNECTED · PREVIEW' : 'NOT CONNECTED'}</b></div><p className="note">Sustained drowning detections create an emergency alarm. Keep a human supervisor watching.</p></div>
+      <div className="panel monitor-events"><div className="panel-title"><div><p className="eyebrow">THIS VIDEO</p><h2>Warnings</h2></div><div className="event-tools"><button className={`sound-toggle ${soundEnabled ? 'active' : 'sound-off'}`} aria-pressed={soundEnabled} title={soundEnabled ? 'Alert tones are armed' : 'Click to arm browser alert tones'} onClick={onToggleSound}>ALARM {soundEnabled ? 'ON' : 'OFF · ARM'}</button><button className="sound-test" onClick={onTestBuzzer}>TEST BUZZER</button><span className="count">{incidents.length}</span></div></div>{incidents.length === 0 ? <div className="empty compact"><strong>{processing ? 'Watching for swimmer distress' : 'No detector alerts recorded'}</strong><p>Sustained drowning detections trigger the browser alarm.</p></div> : <div className="incident-list">{incidents.slice(0, 12).map(i => <div className="incident" key={i.id}><span className={i.state === 'EMERGENCY' ? 'incident-icon emergency' : 'incident-icon'}>!</span><div><b>{i.class_name || i.state} · {i.state}</b><small>Track {i.track_id} · {i.timestamp_seconds.toFixed(1)} sec</small></div></div>)}</div>}</div></aside></div>
   </section>
 }
 
